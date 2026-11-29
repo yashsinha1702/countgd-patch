@@ -10,7 +10,7 @@ Related repo: **[fsc147-vlm-annotation-refinement](https://github.com/yashsinha1
 
 ## Results
 
-Results on FSC-147, **reported in the B.Tech paper (in preparation)**. They were not re-run from this snapshot. See [What is not in this snapshot](#what-is-not-in-this-snapshot).
+Results on FSC-147, **reported in the B.Tech paper (in preparation)**. They were not re-run from this snapshot. See [Model code](#model-code).
 
 | Model (FSC-147) | MAE ↓ | RMSE ↓ | Peak GPU memory |
 |---|---|---|---|
@@ -71,17 +71,21 @@ Everything else (`config/`, `datasets/`, `util/`, `tools/`, `engine.py`, `main.p
 
 ---
 
-## What is not in this snapshot
+## Model code
 
-The `.gitignore` excludes the model code in `CountGD/models_inference/GroundingDINO/` and `CountGD/groundingdino/`. The training model package `CountGD/models/` was also never uploaded. As a result, this repository contains the **training and inference loop changes but not the model-side changes**. The logs in `t50/info.txt` and `t52/info.txt` show that the trained model had modules that upstream does not have (`patch_gd.feat_proj`, `patch_gd.simple_cnn` / `patch_gd.light_cnn`, `global_proj`). The multi-scale and top-down FPN variants in the results table were built on that model code.
+The model-side changes are in `CountGD/models_inference/GroundingDINO/`. This is the model package that `main_inference.py` builds (through `models_inference.registry`), so it is what the patch-based training and evaluation above run on. It contains the modules that the training logs in `t50/info.txt` and `t52/info.txt` show and that upstream does not have (`patch_gd.feat_proj`, `patch_gd.simple_cnn` / `patch_gd.light_cnn`, `global_proj`). The multi-scale and top-down FPN variants in the results table were built on this code.
 
-To run this snapshot, copy the missing folders from upstream. This gives you the **original** CountGD model, which the patch-based loop above can train and evaluate:
+- `groundingdino.py` is the model the package builds by default (see `GroundingDINO/__init__.py`). It includes the top-down FPN fusion of features from the different scales.
+- `model_variants.py` holds the single-, dual- and triple-scale patch fusion modules and helpers for switching the number of scales.
+- The other `.py` files in that folder are earlier experiments and variants, kept for reference (for example `2scale.py`, `3scale.py` and `converged_fpn.py`). Each defines its own `build_groundingdino`. To try one, import it in `GroundingDINO/__init__.py` in place of `groundingdino.py`.
+- `ops/` and `csrc/` hold the source of the MultiScaleDeformableAttention CUDA ops. Compiled builds are not committed; build them locally (see [Usage](#usage)).
+
+Two folders are still not in this repository: `CountGD/groundingdino/` (the GroundingDINO utilities the model imports) and `CountGD/models/` (the upstream model package that `main.py`, `patch_visualise.py` and `final_visualiser.py` use). Copy them from upstream:
 
 ```bash
 git clone https://github.com/niki-amini-naieni/CountGD.git /tmp/CountGD-upstream
 git -C /tmp/CountGD-upstream checkout 5522c25
 cp -r /tmp/CountGD-upstream/models /tmp/CountGD-upstream/groundingdino CountGD/
-cp -r /tmp/CountGD-upstream/models_inference/GroundingDINO CountGD/models_inference/
 ```
 
 ---
@@ -95,11 +99,11 @@ Follow the *Preparation* section of [`CountGD/README.md`](CountGD/README.md). In
 - get the FSC-147 dataset;
 - use GCC 11;
 - create a conda env with Python 3.9.19 and run `pip install -r requirements.txt`;
-- build the MultiScaleDeformableAttention ops in `models/GroundingDINO/ops`;
+- build the MultiScaleDeformableAttention ops: `cd CountGD/models_inference/GroundingDINO/ops && python setup.py build install` (and the same in `models/GroundingDINO/ops` if you use `main.py` or the visualisers);
 - install `segment-anything`;
 - download BERT (`python download_bert.py`), the Swin-B GroundingDINO weights and the SAM ViT-H weights into `CountGD/checkpoints/`.
 
-Copy the missing model folders first (see the section above). Edit the image and annotation paths in `config/datasets_fsc147*.json`.
+Copy the two upstream folders first (see [Model code](#model-code)). Edit the image and annotation paths in `config/datasets_fsc147*.json`.
 
 ### 2. Pick the engine
 
